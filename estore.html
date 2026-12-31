@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E Store</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#1b2028;--main:#0a8f5b;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1c2128;--text:#eef1f4}}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Tahoma,sans-serif}
+header{position:sticky;top:0;background:var(--card);padding:12px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 1px 4px #0003}
+h1{margin:0;font-size:22px;color:var(--main)}
+main{max-width:640px;margin:auto;padding:12px;display:grid;gap:10px}
+input,textarea,button,.open{font:14px Tahoma;padding:10px;border-radius:8px;border:1px solid #8886;background:var(--card);color:var(--text)}
+button,.open{cursor:pointer;background:var(--main);color:#fff;border:0;text-decoration:none;text-align:center}
+article,form{background:var(--card);border-radius:12px;padding:12px}
+form{display:grid;gap:8px}[hidden]{display:none!important}
+article{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center}
+article img{width:64px;height:64px;border-radius:14px;object-fit:cover}
+article h2{margin:0;font-size:16px}article p{margin:4px 0;font-size:12px}
+.del{background:#b3261e;grid-column:1/-1}
+</style>
+</head>
+<body>
+<header><h1>E Store</h1><button id="auth">دخول بجوجل</button></header>
+<main>
+ <input id="search" placeholder="دوّر على لعبة">
+ <form id="pub" hidden>
+  <b>انشر لعبتك</b>
+  <input id="name" required maxlength="40" placeholder="اسم اللعبة">
+  <textarea id="desc" required maxlength="200" placeholder="وصف قصير"></textarea>
+  <input id="url" type="url" required placeholder="لينك اللعبة أو الـ APK (https://)">
+  <input id="icon" type="url" placeholder="لينك صورة الأيقونة (اختياري)">
+  <button>نشر</button>
+ </form>
+ <div id="msg"></div>
+ <div id="list" style="display:grid;gap:10px"></div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyC2xguhhvlp_QfpFqKnaM_ChgJhyb-13nA",authDomain:"nagy-b63bb.firebaseapp.com",projectId:"nagy-b63bb",appId:"1:299020773888:web:9d67bea3382f4b340406e5"});
+const $=id=>document.getElementById(id),auth=firebase.auth(),games=firebase.firestore().collection('games');
+let all=[],user=null;
+const safe=u=>/^https:\/\//i.test(u||'')?u:'';
+const say=t=>$('msg').textContent=t;
+function el(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.appendChild(e);return e;}
+function draw(){
+ const q=$('search').value.trim().toLowerCase(),list=$('list');list.textContent='';
+ all.filter(g=>String(g.name).toLowerCase().includes(q)).forEach(g=>{
+  const c=el('article','',list),img=el('img','',c);img.alt='';img.src=safe(g.icon)||'icon-192.png';
+  const d=el('div','',c);el('h2',g.name,d);el('p',g.desc,d);el('p','الناشر: '+g.by,d);
+  const a=el('a','فتح',c);a.className='open';a.href=safe(g.url)||'#';a.target='_blank';a.rel='noopener';
+  if(/\.apk(\?|$)/i.test(g.url)){a.textContent='⬇ تنزيل';a.removeAttribute('target');}
+  if(user&&user.uid===g.uid){const b=el('button','حذف لعبتي',c);b.className='del';b.onclick=()=>{if(b.textContent==='أكيد؟')games.doc(g.id).delete().catch(()=>say('ما اتحذفتش'));else b.textContent='أكيد؟';};}
+ });
+ if(!list.children.length)el('p','لسه مفيش ألعاب.',list);
+}
+$('search').oninput=draw;
+$('auth').onclick=()=>user?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>say('التسجيل ما كملش: '+e.code));
+auth.onAuthStateChanged(u=>{user=u;$('pub').hidden=!u;$('auth').textContent=u?'خروج ('+(u.displayName||'')+')':'دخول بجوجل';draw();});
+games.orderBy('at','desc').limit(100).onSnapshot(s=>{all=s.docs.map(d=>({...d.data(),id:d.id}));draw();},()=>say('مش قادر أجيب الألعاب. راجع قواعد Firestore.'));
+$('pub').onsubmit=async e=>{
+ e.preventDefault();
+ if(!safe($('url').value))return say('اللينك لازم يبدأ بـ https://');
+ try{await games.add({name:$('name').value.trim(),desc:$('desc').value.trim(),url:$('url').value,icon:safe($('icon').value),uid:user.uid,by:(user.displayName||'لاعب').slice(0,40),at:firebase.firestore.FieldValue.serverTimestamp()});e.target.reset();say('لعبتك اتنشرت');}
+ catch(err){say('النشر ما نفعش. راجع قواعد Firestore.');}
+};
+</script>
+</body>
+</html>
